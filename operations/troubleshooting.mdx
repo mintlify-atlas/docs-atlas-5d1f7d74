@@ -1,0 +1,501 @@
+---
+title: Troubleshooting
+description: Common issues and solutions for the React + Express application
+---
+
+This guide covers common issues you may encounter when deploying and running the application.
+
+## Docker Issues
+
+<Accordion title="Port 5000 already in use">
+  **Error Message:**
+  ```
+  Error starting userland proxy: listen tcp4 0.0.0.0:5000: bind: address already in use
+  ```
+
+  **Cause:**
+  Another process is already using port 5000, which is required by the application (`docker-compose.yml:6` and `server/index.js:11`).
+
+  **Solutions:**
+
+  1. **Find and stop the process using port 5000:**
+     ```bash
+     # Linux/Mac
+     lsof -i :5000
+     kill -9 <PID>
+
+     # Or using netstat
+     netstat -tulpn | grep :5000
+     ```
+
+  2. **Stop conflicting Docker container:**
+     ```bash
+     docker ps -a | grep 5000
+     docker stop <container_id>
+     docker rm <container_id>
+     ```
+
+  3. **Use a different port temporarily:**
+     Edit `docker-compose.yml` to map to a different host port:
+     ```yaml
+     ports:
+       - "5001:5000"  # Access via localhost:5001
+     ```
+
+  <Warning>
+    If you change the port, update your health check commands and any frontend API calls accordingly.
+  </Warning>
+</Accordion>
+
+<Accordion title="Docker build failures">
+  **Error Message:**
+  ```
+  ERROR [frontend-build 4/5] RUN cd client && npm install
+  npm ERR! network request failed
+  ```
+
+  **Cause:**
+  Network issues, corrupted cache, or missing dependencies during the multi-stage build process (`Dockerfile:4-14`).
+
+  **Solutions:**
+
+  1. **Clear Docker build cache:**
+     ```bash
+     docker builder prune
+     docker build --no-cache -t react-express-app .
+     ```
+
+  2. **Check internet connectivity:**
+     ```bash
+     curl -I https://registry.npmjs.org/
+     ```
+
+  3. **Verify package.json files exist:**
+     ```bash
+     ls -la client/package.json
+     ls -la server/package.json
+     ```
+
+  4. **Check Docker daemon status:**
+     ```bash
+     docker info
+     systemctl status docker  # Linux
+     ```
+
+  5. **Increase Docker resources:**
+     - Go to Docker Desktop > Settings > Resources
+     - Increase Memory to at least 4GB
+     - Increase Disk space if needed
+</Accordion>
+
+<Accordion title="Container won't start or exits immediately">
+  **Error Message:**
+  ```
+  docker: Error response from daemon: container miniproject is not running
+  ```
+
+  **Cause:**
+  The container starts but exits due to application errors or missing files.
+
+  **Solutions:**
+
+  1. **Check container logs for errors:**
+     ```bash
+     docker logs miniproject
+     ```
+
+  2. **Verify the built frontend exists:**
+     ```bash
+     docker run --rm react-express-app ls -la /app/server/client/build
+     ```
+     This should show the built React files copied in `Dockerfile:43`.
+
+  3. **Check if Node.js can start the server:**
+     ```bash
+     docker run --rm react-express-app node server/index.js
+     ```
+     Expected output: `✅ Server running on port 5000`
+
+  4. **Verify the Dockerfile CMD is correct:**
+     The `Dockerfile:49` should have:
+     ```dockerfile
+     CMD ["node", "server/index.js"]
+     ```
+
+  5. **Run container in interactive mode for debugging:**
+     ```bash
+     docker run -it --rm react-express-app /bin/sh
+     ls -la /app
+     node server/index.js
+     ```
+</Accordion>
+
+<Accordion title="Docker image build is very slow">
+  **Cause:**
+  Multi-stage builds and npm installs can be slow, especially when rebuilding frequently.
+
+  **Solutions:**
+
+  1. **Use Docker layer caching effectively:**
+     The Dockerfile already copies `package*.json` before source code (`Dockerfile:9, 25`), which helps cache npm install layers.
+
+  2. **Check .dockerignore file:**
+     Create/verify `.dockerignore` to exclude unnecessary files:
+     ```
+     node_modules
+     npm-debug.log
+     .git
+     .env
+     dist
+     build
+     ```
+
+  3. **Use BuildKit for faster builds:**
+     ```bash
+     DOCKER_BUILDKIT=1 docker build -t react-express-app .
+     ```
+
+  4. **Build only when needed:**
+     Use docker-compose to avoid rebuilding unnecessarily:
+     ```bash
+     docker-compose up -d  # Only rebuilds if Dockerfile changed
+     ```
+</Accordion>
+
+<Accordion title="Cannot connect to Docker daemon">
+  **Error Message:**
+  ```
+  Cannot connect to the Docker daemon at unix:///var/run/docker.sock.
+  Is the docker daemon running?
+  ```
+
+  **Cause:**
+  Docker daemon is not running or user lacks permissions.
+
+  **Solutions:**
+
+  1. **Start Docker daemon:**
+     ```bash
+     # Linux
+     sudo systemctl start docker
+
+     # Mac/Windows
+     # Start Docker Desktop application
+     ```
+
+  2. **Add user to docker group (Linux):**
+     ```bash
+     sudo usermod -aG docker $USER
+     # Log out and log back in
+     ```
+
+  3. **Verify Docker is running:**
+     ```bash
+     docker info
+     ```
+</Accordion>
+
+## Jenkins Pipeline Issues
+
+<Accordion title="Jenkins pipeline fails at Build Docker Image stage">
+  **Error in Jenkins Console:**
+  ```
+  ERROR: permission denied while trying to connect to the Docker daemon socket
+  ```
+
+  **Cause:**
+  Jenkins user doesn't have permission to access Docker.
+
+  **Solutions:**
+
+  1. **Add Jenkins user to docker group:**
+     ```bash
+     sudo usermod -aG docker jenkins
+     sudo systemctl restart jenkins
+     ```
+
+  2. **Verify Docker socket permissions:**
+     ```bash
+     ls -la /var/run/docker.sock
+     sudo chmod 666 /var/run/docker.sock
+     ```
+
+  3. **Check Jenkinsfile build command:**
+     Verify `Jenkinsfile:14` has:
+     ```groovy
+     sh 'docker build -t react-express-app .'
+     ```
+</Accordion>
+
+<Accordion title="Pipeline fails at Run Container stage">
+  **Error in Jenkins Console:**
+  ```
+  docker: Error response from daemon: Conflict. The container name "/react-express-app" is already in use
+  ```
+
+  **Cause:**
+  Old container wasn't properly stopped/removed.
+
+  **Solutions:**
+
+  1. **Verify cleanup command in Jenkinsfile:**
+     The `Jenkinsfile:23` should properly stop and remove old containers:
+     ```groovy
+     sh 'docker ps -q --filter "name=react-express-app" | grep -q . && docker stop react-express-app && docker rm react-express-app || true'
+     ```
+
+  2. **Manually clean up containers:**
+     ```bash
+     docker stop react-express-app
+     docker rm react-express-app
+     ```
+
+  3. **Force remove if container is stuck:**
+     ```bash
+     docker rm -f react-express-app
+     ```
+
+  <Note>
+    Note that the Jenkinsfile uses container name `react-express-app`, while docker-compose uses `miniproject`. Make sure you're working with the correct container.
+  </Note>
+</Accordion>
+
+<Accordion title="Git checkout fails in Jenkins">
+  **Error in Jenkins Console:**
+  ```
+  ERROR: Error cloning remote repo 'origin'
+  ```
+
+  **Cause:**
+  Git credentials not configured or network issues.
+
+  **Solutions:**
+
+  1. **Verify repository URL in Jenkinsfile:**
+     Check `Jenkinsfile:7`:
+     ```groovy
+     git branch: 'main', url: 'https://github.com/mani-6666/Mini-Project.git'
+     ```
+
+  2. **Test Git connectivity from Jenkins server:**
+     ```bash
+     git ls-remote https://github.com/mani-6666/Mini-Project.git
+     ```
+
+  3. **Configure Git credentials in Jenkins:**
+     - Go to Jenkins > Credentials
+     - Add GitHub credentials
+     - Update Jenkinsfile to use credentials
+
+  4. **Check network/firewall settings:**
+     Ensure Jenkins server can access GitHub.
+</Accordion>
+
+<Accordion title="Jenkins build succeeds but application not accessible">
+  **Symptom:**
+  Pipeline shows success, but `curl http://localhost:5000` fails.
+
+  **Cause:**
+  Container started but application failed, or port mapping incorrect.
+
+  **Solutions:**
+
+  1. **Check container status:**
+     ```bash
+     docker ps -a | grep react-express-app
+     ```
+
+  2. **View container logs:**
+     ```bash
+     docker logs react-express-app
+     ```
+     Should show: `✅ Server running on port 5000`
+
+  3. **Verify port mapping:**
+     Check `Jenkinsfile:25`:
+     ```groovy
+     sh 'docker run -d -p 5000:5000 --name react-express-app react-express-app'
+     ```
+
+  4. **Test from within container:**
+     ```bash
+     docker exec react-express-app curl http://localhost:5000
+     ```
+
+  5. **Check if port is listening:**
+     ```bash
+     netstat -tulpn | grep :5000
+     ```
+</Accordion>
+
+## Application Issues
+
+<Accordion title="Node modules issues">
+  **Error Message:**
+  ```
+  Error: Cannot find module 'express'
+  ```
+
+  **Cause:**
+  Dependencies not installed during build or incorrect COPY commands in Dockerfile.
+
+  **Solutions:**
+
+  1. **Verify dependencies are installed in Dockerfile:**
+     Check `Dockerfile:10` and `Dockerfile:26`:
+     ```dockerfile
+     RUN cd client && npm install
+     RUN cd server && npm install
+     ```
+
+  2. **Verify server dependencies:**
+     Check `server/package.json` includes:
+     ```json
+     {
+       "dependencies": {
+         "cors": "^2.8.5",
+         "express": "^5.1.0"
+       }
+     }
+     ```
+
+  3. **Rebuild without cache:**
+     ```bash
+     docker build --no-cache -t react-express-app .
+     ```
+
+  4. **Check COPY commands in production stage:**
+     Verify `Dockerfile:40` copies server with node_modules:
+     ```dockerfile
+     COPY --from=backend-build /app/server ./server
+     ```
+</Accordion>
+
+<Accordion title="CORS errors in browser">
+  **Error in Browser Console:**
+  ```
+  Access to fetch at 'http://localhost:5000' from origin 'http://localhost:3000'
+  has been blocked by CORS policy
+  ```
+
+  **Cause:**
+  CORS middleware not configured properly.
+
+  **Solutions:**
+
+  1. **Verify CORS is enabled:**
+     Check `server/index.js:2,5`:
+     ```javascript
+     const cors = require('cors');
+     app.use(cors());
+     ```
+
+  2. **Check cors dependency is installed:**
+     Verify `server/package.json` includes `cors: ^2.8.5`
+
+  3. **Rebuild and restart container:**
+     ```bash
+     docker-compose down
+     docker-compose up -d --build
+     ```
+
+  4. **Configure specific CORS origins if needed:**
+     ```javascript
+     app.use(cors({
+       origin: 'http://localhost:3000'
+     }));
+     ```
+</Accordion>
+
+<Accordion title="Frontend not loading (404 errors)">
+  **Symptom:**
+  Backend works, but React frontend returns 404.
+
+  **Cause:**
+  Frontend build not copied correctly or Express not serving static files.
+
+  **Solutions:**
+
+  1. **Verify frontend build was copied:**
+     Check `Dockerfile:43`:
+     ```dockerfile
+     COPY --from=frontend-build /app/client/build ./server/client/build
+     ```
+
+  2. **Check build exists in container:**
+     ```bash
+     docker exec miniproject ls -la /app/server/client/build
+     ```
+
+  3. **Add static file serving to Express:**
+     Update `server/index.js` to serve the React build:
+     ```javascript
+     const path = require('path');
+     app.use(express.static(path.join(__dirname, 'client/build')));
+     
+     app.get('*', (req, res) => {
+       res.sendFile(path.join(__dirname, 'client/build', 'index.html'));
+     });
+     ```
+
+  4. **Verify React build completed successfully:**
+     Check build logs for errors in `Dockerfile:14` stage.
+</Accordion>
+
+<Accordion title="Environment variables not working">
+  **Symptom:**
+  Application can't read environment variables.
+
+  **Cause:**
+  Environment variables not passed to container.
+
+  **Solutions:**
+
+  1. **Add environment variables to docker-compose.yml:**
+     ```yaml
+     services:
+       app:
+         environment:
+           - NODE_ENV=production
+           - PORT=5000
+     ```
+
+  2. **Or use .env file:**
+     ```yaml
+     services:
+       app:
+         env_file:
+           - .env
+     ```
+
+  3. **Pass via docker run:**
+     ```bash
+     docker run -d -p 5000:5000 -e NODE_ENV=production miniproject
+     ```
+
+  4. **Verify in server/index.js:**
+     The app uses `process.env.PORT || 5000` (`server/index.js:11`)
+</Accordion>
+
+## Getting Help
+
+<Warning>
+  If you continue to experience issues after trying these solutions, collect the following information:
+  
+  - Docker version: `docker --version`
+  - Docker Compose version: `docker-compose --version`
+  - Container logs: `docker logs miniproject`
+  - Docker inspect output: `docker inspect miniproject`
+  - System resources: `docker stats --no-stream`
+  
+  This information will help diagnose the problem more effectively.
+</Warning>
+
+<Note>
+  For issues not covered here, check the container logs first:
+  ```bash
+  docker logs miniproject
+  ```
+  
+  Most issues will have error messages in the logs that point to the root cause.
+</Note>

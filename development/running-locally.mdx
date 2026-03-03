@@ -1,0 +1,316 @@
+---
+title: Running the Application Locally
+description: Learn how to run the React + Express application in development mode using Docker Compose or manual setup
+---
+
+There are two ways to run the application locally: using Docker Compose (recommended) or running the client and server manually.
+
+## Quick Start with Docker Compose
+
+<Note>
+  Docker Compose is the recommended approach as it mirrors the production environment and requires minimal setup.
+</Note>
+
+The easiest way to run the entire application is using Docker Compose:
+
+<Steps>
+  <Step title="Start the application">
+    From the project root directory, run:
+
+    ```bash
+    docker compose up
+    ```
+
+    To run in detached mode (background):
+
+    ```bash
+    docker compose up -d
+    ```
+  </Step>
+
+  <Step title="Access the application">
+    Once the container is running, the application will be available at:
+
+    ```
+    http://localhost:5000
+    ```
+
+    The Docker setup serves the built React frontend through the Express backend on port 5000.
+  </Step>
+
+  <Step title="View logs (if running in detached mode)">
+    ```bash
+    docker compose logs -f
+    ```
+  </Step>
+
+  <Step title="Stop the application">
+    ```bash
+    docker compose down
+    ```
+  </Step>
+</Steps>
+
+<Warning>
+  The Docker Compose setup builds the React app in production mode, so you won't have hot reloading. For active development with hot reloading, use the manual development approach below.
+</Warning>
+
+## Manual Development Setup
+
+<Tabs>
+  <Tab title="Recommended: Split Terminal">
+    The recommended approach for active development is to run the frontend and backend in separate terminal windows.
+
+    ### Terminal 1: Backend Server
+
+    <Steps>
+      <Step title="Navigate to server directory">
+        ```bash
+        cd server
+        ```
+      </Step>
+
+      <Step title="Start the Express server">
+        ```bash
+        node index.js
+        ```
+
+        You should see:
+        ```
+        ✅ Server running on port 5000
+        ```
+      </Step>
+    </Steps>
+
+    ### Terminal 2: Frontend Development Server
+
+    <Steps>
+      <Step title="Navigate to client directory">
+        ```bash
+        cd client
+        ```
+      </Step>
+
+      <Step title="Start the React development server">
+        <CodeGroup>
+          ```bash npm
+          npm start
+          ```
+
+          ```bash yarn
+          yarn start
+          ```
+
+          ```bash pnpm
+          pnpm start
+          ```
+        </CodeGroup>
+
+        The React app will automatically open in your browser at `http://localhost:3000`
+      </Step>
+    </Steps>
+
+    <Note>
+      The React development server includes hot module replacement (HMR), so your changes will be reflected immediately without refreshing the page.
+    </Note>
+  </Tab>
+
+  <Tab title="All Scripts">
+    Here are all available npm scripts for both client and server:
+
+    ### Client Scripts (from `client/package.json`)
+
+    ```json
+    {
+      "start": "react-scripts start",     // Start development server
+      "build": "react-scripts build",     // Build for production
+      "test": "react-scripts test",       // Run tests in watch mode
+      "eject": "react-scripts eject"      // Eject from Create React App
+    }
+    ```
+
+    <CodeGroup>
+      ```bash Development Server
+      cd client
+      npm start
+      ```
+
+      ```bash Production Build
+      cd client
+      npm run build
+      ```
+
+      ```bash Run Tests
+      cd client
+      npm test
+      ```
+    </CodeGroup>
+
+    ### Server Scripts
+
+    The server has no npm scripts defined. Start it directly:
+
+    ```bash
+    cd server
+    node index.js
+    ```
+  </Tab>
+</Tabs>
+
+## Ports and URLs
+
+<CardGroup cols={2}>
+  <Card title="Frontend (Development)" icon="react">
+    **Port**: 3000
+    
+    **URL**: http://localhost:3000
+    
+    **Hot Reloading**: Yes
+  </Card>
+  
+  <Card title="Backend (Express)" icon="server">
+    **Port**: 5000
+    
+    **URL**: http://localhost:5000
+    
+    **API Endpoint**: http://localhost:5000/
+  </Card>
+</CardGroup>
+
+<Note>
+  The backend port can be changed by setting the `PORT` environment variable:
+  
+  ```bash
+  PORT=8000 node server/index.js
+  ```
+</Note>
+
+## Verifying the Setup
+
+<Steps>
+  <Step title="Check backend is running">
+    Open your browser or use curl to test the backend:
+
+    ```bash
+    curl http://localhost:5000
+    ```
+
+    You should see:
+    ```
+    Hello, This is from Mini project Deployment!
+    ```
+  </Step>
+
+  <Step title="Check frontend is running">
+    Navigate to `http://localhost:3000` in your browser. You should see the React application.
+  </Step>
+
+  <Step title="Verify CORS is working">
+    The backend has CORS enabled, so the React app can make requests to the Express server without issues.
+
+    CORS configuration in `server/index.js:5`:
+    ```javascript
+    app.use(cors());
+    ```
+  </Step>
+</Steps>
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Port already in use">
+    If port 3000 or 5000 is already in use:
+
+    **For React (port 3000)**:
+    ```bash
+    # Find and kill the process
+    lsof -ti:3000 | xargs kill -9
+    ```
+
+    **For Express (port 5000)**:
+    ```bash
+    # Find and kill the process
+    lsof -ti:5000 | xargs kill -9
+    
+    # Or use a different port
+    PORT=8000 node server/index.js
+    ```
+  </Accordion>
+
+  <Accordion title="Dependencies not installed">
+    If you see module not found errors, ensure dependencies are installed:
+
+    ```bash
+    # Install client dependencies
+    cd client && npm install
+
+    # Install server dependencies
+    cd ../server && npm install
+    ```
+  </Accordion>
+
+  <Accordion title="Docker container not starting">
+    If Docker Compose fails:
+
+    ```bash
+    # Check Docker is running
+    docker ps
+
+    # Rebuild the image
+    docker compose build --no-cache
+
+    # Check logs for errors
+    docker compose logs
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Development Workflow
+
+<Steps>
+  <Step title="Start both servers">
+    Use the split terminal approach to run both frontend and backend simultaneously.
+  </Step>
+
+  <Step title="Make changes">
+    - Frontend changes auto-reload via React's HMR
+    - Backend changes require restarting the server (consider using `nodemon` for auto-restart)
+  </Step>
+
+  <Step title="Test your changes">
+    Run tests frequently to catch issues early:
+    ```bash
+    cd client && npm test
+    ```
+  </Step>
+
+  <Step title="Build before deploying">
+    Always build and test before deployment:
+    ```bash
+    cd client && npm run build
+    docker compose up --build
+    ```
+  </Step>
+</Steps>
+
+<Tip>
+  Consider adding `nodemon` to your server dependencies for automatic server restarts during development:
+  
+  ```bash
+  cd server
+  npm install --save-dev nodemon
+  ```
+  
+  Then run: `npx nodemon index.js`
+</Tip>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Testing" icon="flask" href="/development/testing">
+    Learn how to run and write tests for the application
+  </Card>
+  <Card title="Docker Deployment" icon="docker" href="/deployment/docker">
+    Deploy your application using Docker
+  </Card>
+</CardGroup>

@@ -1,0 +1,392 @@
+---
+title: Testing the Application
+description: Learn how to run tests and understand the testing setup for the React frontend
+---
+
+This project uses React Testing Library and Jest for frontend testing. The testing setup is provided by Create React App (react-scripts).
+
+## Testing Stack
+
+<CardGroup cols={2}>
+  <Card title="React Testing Library" icon="flask">
+    **Version**: 16.3.0
+    
+    User-centric testing approach for React components
+  </Card>
+  
+  <Card title="Jest" icon="check">
+    **Included in**: react-scripts 5.0.1
+    
+    Test runner and assertion library
+  </Card>
+  
+  <Card title="jest-dom" icon="code">
+    **Version**: 6.9.1
+    
+    Custom Jest matchers for DOM assertions
+  </Card>
+  
+  <Card title="User Event" icon="mouse-pointer">
+    **Version**: 13.5.0
+    
+    Simulate user interactions
+  </Card>
+</CardGroup>
+
+## Running Tests
+
+<Note>
+  All test commands should be run from the `client` directory, as tests are only configured for the React frontend.
+</Note>
+
+### Interactive Watch Mode
+
+The default way to run tests is in watch mode, which automatically re-runs tests when files change:
+
+<CodeGroup>
+  ```bash npm
+  cd client
+  npm test
+  ```
+
+  ```bash yarn
+  cd client
+  yarn test
+  ```
+
+  ```bash pnpm
+  cd client
+  pnpm test
+  ```
+</CodeGroup>
+
+This will start Jest in watch mode:
+
+```
+ PASS  src/App.test.js
+  ✓ renders learn react link (24 ms)
+
+Test Suites: 1 passed, 1 total
+Tests:       1 passed, 1 total
+Snapshots:   0 total
+Time:        1.234 s
+Ran all test suites related to changed files.
+
+Watch Usage
+ › Press a to run all tests.
+ › Press f to run only failed tests.
+ › Press q to quit watch mode.
+ › Press p to filter by a filename regex pattern.
+ › Press t to filter by a test name regex pattern.
+ › Press Enter to trigger a test run.
+```
+
+### Run All Tests Once
+
+To run all tests once without watch mode (useful for CI/CD):
+
+```bash
+cd client
+CI=true npm test
+```
+
+Or to run with coverage:
+
+```bash
+cd client
+npm test -- --coverage --watchAll=false
+```
+
+## Test Configuration
+
+The testing environment is configured automatically by Create React App. Key configuration:
+
+### Test Setup File
+
+The `client/src/setupTests.js` file runs before each test:
+
+```javascript client/src/setupTests.js
+// jest-dom adds custom jest matchers for asserting on DOM nodes.
+// allows you to do things like:
+// expect(element).toHaveTextContent(/react/i)
+// learn more: https://github.com/testing-library/jest-dom
+import '@testing-library/jest-dom';
+```
+
+This imports jest-dom matchers, giving you access to useful assertions like:
+- `toBeInTheDocument()`
+- `toHaveTextContent()`
+- `toBeVisible()`
+- `toBeDisabled()`
+
+### ESLint Configuration
+
+The project includes ESLint configuration for testing in `client/package.json:21-25`:
+
+```json
+"eslintConfig": {
+  "extends": [
+    "react-app",
+    "react-app/jest"
+  ]
+}
+```
+
+## Example Test
+
+Here's the example test included in the project (`client/src/App.test.js`):
+
+```javascript client/src/App.test.js
+import { render, screen } from '@testing-library/react';
+import App from './App';
+
+test('renders learn react link', () => {
+  render(<App />);
+  const linkElement = screen.getByText(/learn react/i);
+  expect(linkElement).toBeInTheDocument();
+});
+```
+
+This test:
+1. Renders the `App` component
+2. Finds an element with text matching "learn react" (case-insensitive)
+3. Asserts that the element is in the document
+
+## Writing Tests
+
+<Steps>
+  <Step title="Create a test file">
+    Create a file next to your component with the `.test.js` extension:
+
+    ```
+    src/
+      ├── MyComponent.js
+      └── MyComponent.test.js
+    ```
+
+    Or use the `.spec.js` extension - both work with Create React App.
+  </Step>
+
+  <Step title="Import testing utilities">
+    ```javascript
+    import { render, screen, fireEvent } from '@testing-library/react';
+    import userEvent from '@testing-library/user-event';
+    import MyComponent from './MyComponent';
+    ```
+  </Step>
+
+  <Step title="Write your test">
+    ```javascript
+    test('displays welcome message', () => {
+      render(<MyComponent />);
+      expect(screen.getByText('Welcome')).toBeInTheDocument();
+    });
+
+    test('handles button click', async () => {
+      const user = userEvent.setup();
+      render(<MyComponent />);
+      
+      const button = screen.getByRole('button', { name: /click me/i });
+      await user.click(button);
+      
+      expect(screen.getByText('Clicked!')).toBeInTheDocument();
+    });
+    ```
+  </Step>
+</Steps>
+
+## Testing Best Practices
+
+<Note>
+  React Testing Library encourages testing components the way users interact with them, rather than testing implementation details.
+</Note>
+
+<AccordionGroup>
+  <Accordion title="Query by accessible roles and labels">
+    Prefer queries that reflect how users find elements:
+
+    ```javascript
+    // Good - accessible queries
+    screen.getByRole('button', { name: /submit/i })
+    screen.getByLabelText(/email address/i)
+    screen.getByText(/welcome/i)
+
+    // Avoid - implementation details
+    screen.getByTestId('submit-button')
+    screen.getByClassName('btn-primary')
+    ```
+  </Accordion>
+
+  <Accordion title="Use userEvent over fireEvent">
+    `userEvent` more closely simulates actual user interactions:
+
+    ```javascript
+    import userEvent from '@testing-library/user-event';
+
+    test('form submission', async () => {
+      const user = userEvent.setup();
+      render(<LoginForm />);
+
+      await user.type(screen.getByLabelText(/email/i), 'test@example.com');
+      await user.click(screen.getByRole('button', { name: /login/i }));
+
+      expect(screen.getByText(/welcome/i)).toBeInTheDocument();
+    });
+    ```
+  </Accordion>
+
+  <Accordion title="Test behavior, not implementation">
+    Focus on what the user sees and experiences:
+
+    ```javascript
+    // Good - tests user-visible behavior
+    test('shows error message on failed login', async () => {
+      render(<LoginForm />);
+      // ... trigger failed login ...
+      expect(screen.getByText(/invalid credentials/i)).toBeInTheDocument();
+    });
+
+    // Avoid - tests internal state
+    test('sets error state to true', () => {
+      const { result } = renderHook(() => useAuth());
+      // Testing internal state
+    });
+    ```
+  </Accordion>
+
+  <Accordion title="Use async utilities for async operations">
+    Wait for elements to appear using async queries:
+
+    ```javascript
+    import { render, screen, waitFor } from '@testing-library/react';
+
+    test('loads and displays data', async () => {
+      render(<DataComponent />);
+
+      // Wait for element to appear
+      const data = await screen.findByText(/loaded data/i);
+      expect(data).toBeInTheDocument();
+
+      // Or use waitFor for complex assertions
+      await waitFor(() => {
+        expect(screen.getByText(/status: complete/i)).toBeInTheDocument();
+      });
+    });
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Watch Mode Commands
+
+When running `npm test`, you have access to several interactive commands:
+
+<CardGroup cols={2}>
+  <Card title="Press a" icon="circle-play">
+    Run all tests
+  </Card>
+  <Card title="Press f" icon="circle-xmark">
+    Run only failed tests
+  </Card>
+  <Card title="Press p" icon="filter">
+    Filter by filename pattern
+  </Card>
+  <Card title="Press t" icon="search">
+    Filter by test name pattern
+  </Card>
+  <Card title="Press q" icon="circle-stop">
+    Quit watch mode
+  </Card>
+  <Card title="Press Enter" icon="rotate">
+    Trigger a test run
+  </Card>
+</CardGroup>
+
+## Backend Testing
+
+<Warning>
+  The server currently has no testing setup. Consider adding tests for the Express API.
+</Warning>
+
+To add backend testing, you could:
+
+1. Install testing dependencies:
+   ```bash
+   cd server
+   npm install --save-dev jest supertest
+   ```
+
+2. Add a test script to `server/package.json`:
+   ```json
+   {
+     "scripts": {
+       "test": "jest"
+     }
+   }
+   ```
+
+3. Create API tests:
+   ```javascript
+   const request = require('supertest');
+   const app = require('./index');
+
+   describe('GET /', () => {
+     it('responds with hello message', async () => {
+       const response = await request(app).get('/');
+       expect(response.status).toBe(200);
+       expect(response.text).toContain('Mini project Deployment');
+     });
+   });
+   ```
+
+## Coverage Reports
+
+Generate test coverage reports:
+
+```bash
+cd client
+npm test -- --coverage --watchAll=false
+```
+
+This creates a coverage report:
+
+```
+---------------------|---------|----------|---------|---------|-------------------
+File                 | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s 
+---------------------|---------|----------|---------|---------|-------------------
+All files            |   100   |   100    |   100   |   100   |                   
+ App.js              |   100   |   100    |   100   |   100   |                   
+ index.js            |   100   |   100    |   100   |   100   |                   
+ reportWebVitals.js  |   100   |   100    |   100   |   100   |                   
+---------------------|---------|----------|---------|---------|-------------------
+```
+
+HTML coverage reports are generated in `client/coverage/lcov-report/index.html`.
+
+## Continuous Integration
+
+For CI/CD pipelines (like Jenkins), use:
+
+```bash
+cd client
+CI=true npm test -- --coverage
+```
+
+This:
+- Runs tests once (no watch mode)
+- Generates coverage reports
+- Exits with appropriate status codes
+- Works well in Jenkins, GitHub Actions, etc.
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Setup Guide" icon="wrench" href="/development/setup">
+    Review development environment setup
+  </Card>
+  <Card title="Running Locally" icon="play" href="/development/running-locally">
+    Learn how to run the application
+  </Card>
+  <Card title="CI/CD with Jenkins" icon="pipe" href="/deployment/jenkins-pipeline">
+    Set up automated testing in Jenkins
+  </Card>
+</CardGroup>

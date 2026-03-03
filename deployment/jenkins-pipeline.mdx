@@ -1,0 +1,383 @@
+---
+title: Jenkins CI/CD Pipeline
+description: Automate the build and deployment process using Jenkins with a declarative pipeline for continuous integration and delivery
+---
+
+# Jenkins CI/CD Pipeline
+
+This project uses a **Jenkins declarative pipeline** to automate the entire deployment process, from source code checkout to running the containerized application. The pipeline ensures consistent, repeatable deployments with automatic notifications.
+
+## Complete Jenkinsfile
+
+```groovy
+pipeline { 
+    agent any 
+ 
+    stages { 
+        stage('Checkout') { 
+            steps { 
+                git branch: 'main', url: 'https://github.com/mani-6666/Mini-Project.git'
+            } 
+        } 
+ 
+        stage('Build Docker Image') { 
+            steps { 
+                script { 
+                    sh 'docker build -t react-express-app .' 
+                } 
+            } 
+        } 
+ 
+        stage('Run Container') { 
+            steps { 
+                script { 
+                    // Stop old container if running 
+                    sh 'docker ps -q --filter "name=react-express-app" | grep -q . && docker stop react-express-app && docker rm react-express-app || true' 
+                    // Start new container 
+                    sh 'docker run -d -p 5000:5000 --name react-express-app react-express-app' 
+                } 
+            } 
+        } 
+    } 
+ 
+    post { 
+        success { 
+            echo " Deployment completed successfully!" 
+        } 
+        failure { 
+            echo " Build or deployment failed!" 
+        } 
+    } 
+}
+```
+
+## Pipeline Structure
+
+### Agent Configuration
+
+```groovy
+agent any
+```
+
+**What this does:**
+- Tells Jenkins to run the pipeline on any available agent
+- For simple setups, this runs on the Jenkins master node
+- Can be configured to run on specific agents with Docker or Node.js capabilities
+
+## Pipeline Stages
+
+<Steps>
+  <Step title="Stage 1: Checkout">
+    Clone the source code from GitHub.
+
+    ```groovy
+    stage('Checkout') { 
+        steps { 
+            git branch: 'main', url: 'https://github.com/mani-6666/Mini-Project.git'
+        } 
+    }
+    ```
+
+    **What happens:**
+    - Jenkins clones the repository from GitHub
+    - Checks out the `main` branch
+    - Pulls the latest code including Dockerfile, docker-compose.yml, and application source
+    - Creates a fresh workspace for the build
+
+    <Note>
+      This stage runs on every pipeline execution, ensuring you always build from the latest code.
+    </Note>
+  </Step>
+
+  <Step title="Stage 2: Build Docker Image">
+    Build the Docker image using the multi-stage Dockerfile.
+
+    ```groovy
+    stage('Build Docker Image') { 
+        steps { 
+            script { 
+                sh 'docker build -t react-express-app .' 
+            } 
+        } 
+    }
+    ```
+
+    **What happens:**
+    - Executes `docker build` in the workspace directory
+    - Uses the [multi-stage Dockerfile](/deployment/docker) to build the image
+    - Tags the resulting image as `react-express-app`
+    - Runs all three stages:
+      1. Frontend build (React compilation)
+      2. Backend build (Express setup)
+      3. Production assembly
+
+    **Build output includes:**
+    - npm install for frontend dependencies
+    - React production build
+    - npm install for backend dependencies
+    - Final image assembly
+
+    <Note>
+      Docker layer caching speeds up subsequent builds. If dependencies haven't changed, cached layers are reused.
+    </Note>
+  </Step>
+
+  <Step title="Stage 3: Run Container">
+    Stop any existing container and start a new one with the fresh image.
+
+    ```groovy
+    stage('Run Container') { 
+        steps { 
+            script { 
+                // Stop old container if running 
+                sh 'docker ps -q --filter "name=react-express-app" | grep -q . && docker stop react-express-app && docker rm react-express-app || true' 
+                // Start new container 
+                sh 'docker run -d -p 5000:5000 --name react-express-app react-express-app' 
+            } 
+        } 
+    }
+    ```
+
+    **Command breakdown:**
+
+    **Stopping the old container:**
+    ```bash
+    docker ps -q --filter "name=react-express-app" | grep -q . && 
+      docker stop react-express-app && 
+      docker rm react-express-app || true
+    ```
+
+    - `docker ps -q --filter "name=react-express-app"` - Find container by name
+    - `grep -q .` - Check if a container was found
+    - `docker stop react-express-app` - Stop the running container
+    - `docker rm react-express-app` - Remove the stopped container
+    - `|| true` - Don't fail if no container exists (first deployment)
+
+    **Starting the new container:**
+    ```bash
+    docker run -d -p 5000:5000 --name react-express-app react-express-app
+    ```
+
+    - `-d` - Run in detached mode (background)
+    - `-p 5000:5000` - Map port 5000 from container to host
+    - `--name react-express-app` - Name the container
+    - `react-express-app` - Use the image built in Stage 2
+
+    <Warning>
+      **Zero-downtime deployment:** This approach causes brief downtime (a few seconds) while the old container stops and the new one starts. For production zero-downtime deployments, consider blue-green deployment or rolling updates.
+    </Warning>
+  </Step>
+</Steps>
+
+## Post-Build Actions
+
+The pipeline includes post-build notifications:
+
+```groovy
+post { 
+    success { 
+        echo " Deployment completed successfully!" 
+    } 
+    failure { 
+        echo " Build or deployment failed!" 
+    } 
+}
+```
+
+**Success condition:**
+- All stages completed without errors
+- Container is running and accessible at `http://localhost:5000`
+- Displays success message in Jenkins console
+
+**Failure condition:**
+- Any stage failed (checkout, build, or deployment)
+- Displays failure message
+- Build is marked as failed in Jenkins
+
+<Note>
+  These can be extended to send Slack notifications, emails, or trigger other actions.
+</Note>
+
+## Setting Up Jenkins
+
+<Steps>
+  <Step title="Install Required Plugins">
+    Ensure Jenkins has these plugins:
+    - **Git Plugin** - For repository checkout
+    - **Docker Plugin** - For Docker commands
+    - **Pipeline Plugin** - For declarative pipeline syntax
+  </Step>
+
+  <Step title="Configure Docker Access">
+    Jenkins needs permission to run Docker commands:
+
+    ```bash
+    sudo usermod -aG docker jenkins
+    sudo systemctl restart jenkins
+    ```
+
+    This adds the `jenkins` user to the `docker` group.
+  </Step>
+
+  <Step title="Create Pipeline Job">
+    In Jenkins:
+    1. Click "New Item"
+    2. Enter job name: `react-express-app-pipeline`
+    3. Select "Pipeline" project type
+    4. Click "OK"
+  </Step>
+
+  <Step title="Configure Pipeline">
+    In the job configuration:
+
+    **Option 1: Pipeline from SCM**
+    - Definition: Pipeline script from SCM
+    - SCM: Git
+    - Repository URL: `https://github.com/mani-6666/Mini-Project.git`
+    - Branch: `main`
+    - Script Path: `Jenkinsfile`
+
+    **Option 2: Direct Script**
+    - Definition: Pipeline script
+    - Paste the complete Jenkinsfile content
+  </Step>
+</Steps>
+
+## Running the Pipeline
+
+<Steps>
+  <Step title="Trigger Build">
+    Click "Build Now" in the Jenkins job.
+  </Step>
+
+  <Step title="Monitor Progress">
+    Watch the pipeline stages execute:
+    - Checkout (blue)
+    - Build Docker Image (blue)
+    - Run Container (blue)
+
+    Green checkmarks indicate success.
+  </Step>
+
+  <Step title="View Console Output">
+    Click on the build number, then "Console Output" to see:
+    - Git clone logs
+    - Docker build progress
+    - Container startup messages
+  </Step>
+
+  <Step title="Verify Deployment">
+    Visit `http://localhost:5000` to confirm the application is running.
+  </Step>
+</Steps>
+
+## Pipeline Execution Flow
+
+```mermaid
+graph LR
+    A[Trigger Build] --> B[Checkout from Git]
+    B --> C[Build Docker Image]
+    C --> D[Stop Old Container]
+    D --> E[Start New Container]
+    E --> F{Success?}
+    F -->|Yes| G[Success Notification]
+    F -->|No| H[Failure Notification]
+```
+
+## Webhook Integration (Optional)
+
+Automate deployments on every Git push:
+
+<Steps>
+  <Step title="Configure GitHub Webhook">
+    In GitHub repository settings:
+    1. Go to Settings → Webhooks → Add webhook
+    2. Payload URL: `http://your-jenkins-url/github-webhook/`
+    3. Content type: `application/json`
+    4. Trigger: "Just the push event"
+  </Step>
+
+  <Step title="Enable Build Trigger in Jenkins">
+    In the Jenkins job configuration:
+    - Check "GitHub hook trigger for GITScm polling"
+    - Save the configuration
+  </Step>
+</Steps>
+
+Now every push to the `main` branch automatically triggers the pipeline.
+
+## Troubleshooting
+
+### Build Fails at Docker Build Stage
+
+**Check:**
+- Docker is installed and running on Jenkins agent
+- Jenkins user has Docker permissions
+- Dockerfile syntax is correct
+
+**View logs:**
+```bash
+sudo journalctl -u jenkins -f
+```
+
+### Container Fails to Start
+
+**Check:**
+- Port 5000 is available (not used by another process)
+- Docker image built successfully
+- Application code has no runtime errors
+
+**Debug:**
+```bash
+docker logs react-express-app
+```
+
+### Permission Denied Errors
+
+**Solution:**
+```bash
+sudo usermod -aG docker jenkins
+sudo systemctl restart jenkins
+```
+
+## Enhancing the Pipeline
+
+Consider these improvements:
+
+<CardGroup cols={2}>
+  <Card title="Automated Testing" icon="flask">
+    Add a test stage before building:
+    ```groovy
+    stage('Test') {
+        steps {
+            sh 'npm test'
+        }
+    }
+    ```
+  </Card>
+  <Card title="Environment Variables" icon="key">
+    Use Jenkins credentials for sensitive data:
+    ```groovy
+    environment {
+        API_KEY = credentials('api-key')
+    }
+    ```
+  </Card>
+  <Card title="Slack Notifications" icon="bell">
+    Send notifications to Slack channels on success/failure
+  </Card>
+  <Card title="Multi-Environment" icon="network-wired">
+    Deploy to dev, staging, and production environments
+  </Card>
+</CardGroup>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Docker Build" icon="docker" href="/deployment/docker">
+    Deep dive into the multi-stage Dockerfile
+  </Card>
+  <Card title="Docker Compose" icon="cubes" href="/deployment/docker-compose">
+    Learn about container orchestration
+  </Card>
+</CardGroup>

@@ -1,0 +1,181 @@
+---
+title: Development Environment Setup
+description: Set up your local development environment for the React + Express DevOps Mini Project
+---
+
+This guide will help you set up your development environment to work with the React + Express DevOps Mini Project.
+
+## Prerequisites
+
+Before you begin, ensure you have the following installed on your system:
+
+<CardGroup cols={2}>
+  <Card title="Node.js 18+" icon="node-js">
+    Required for running both frontend and backend
+  </Card>
+  <Card title="Docker" icon="docker">
+    Optional, but recommended for containerized development
+  </Card>
+  <Card title="npm/yarn/pnpm" icon="box">
+    Package manager for installing dependencies
+  </Card>
+  <Card title="Git" icon="git">
+    For cloning the repository
+  </Card>
+</CardGroup>
+
+<Note>
+  This project uses Node.js 18 Alpine in its Docker configuration. We recommend using Node.js 18 or higher for local development.
+</Note>
+
+## Cloning the Repository
+
+<Steps>
+  <Step title="Clone the repository">
+    Clone the project to your local machine:
+
+    ```bash
+    git clone <repository-url>
+    cd react-express-devops-mini
+    ```
+  </Step>
+
+  <Step title="Verify directory structure">
+    Ensure you see the following structure:
+
+    ```bash
+    .
+    ├── client/          # React frontend
+    ├── server/          # Express backend
+    ├── Dockerfile
+    ├── docker-compose.yml
+    └── Jenkinsfile
+    ```
+  </Step>
+</Steps>
+
+## Installing Dependencies
+
+The project has two separate directories with their own dependencies: `client` (React frontend) and `server` (Express backend).
+
+<Steps>
+  <Step title="Install frontend dependencies">
+    Navigate to the client directory and install dependencies:
+
+    <CodeGroup>
+      ```bash npm
+      cd client
+      npm install
+      ```
+
+      ```bash yarn
+      cd client
+      yarn install
+      ```
+
+      ```bash pnpm
+      cd client
+      pnpm install
+      ```
+    </CodeGroup>
+
+    This will install the following key dependencies:
+    - React 19.2.0
+    - React Scripts 5.0.1
+    - Testing Library packages (@testing-library/react, @testing-library/jest-dom)
+    - Web Vitals
+  </Step>
+
+  <Step title="Install backend dependencies">
+    Navigate to the server directory and install dependencies:
+
+    <CodeGroup>
+      ```bash npm
+      cd ../server
+      npm install
+      ```
+
+      ```bash yarn
+      cd ../server
+      yarn install
+      ```
+
+      ```bash pnpm
+      cd ../server
+      pnpm install
+      ```
+    </CodeGroup>
+
+    This will install the following key dependencies:
+    - Express 5.1.0
+    - CORS 2.8.5
+  </Step>
+
+  <Step title="Verify installation">
+    Verify that both `node_modules` directories were created:
+
+    ```bash
+    ls client/node_modules
+    ls server/node_modules
+    ```
+  </Step>
+</Steps>
+
+## Docker Setup (Optional)
+
+If you prefer to use Docker for development:
+
+<Steps>
+  <Step title="Verify Docker installation">
+    Ensure Docker and Docker Compose are installed:
+
+    ```bash
+    docker --version
+    docker compose version
+    ```
+  </Step>
+
+  <Step title="Build the Docker image">
+    From the project root directory:
+
+    ```bash
+    docker compose build
+    ```
+
+    This builds a multi-stage Docker image that:
+    1. Builds the React frontend
+    2. Installs backend dependencies
+    3. Creates a production-ready image
+  </Step>
+</Steps>
+
+## Environment Configuration
+
+The application uses default configurations that work out of the box:
+
+<AccordionGroup>
+  <Accordion title="Frontend Configuration">
+    The React app runs on the default Create React App development server:
+    - **Port**: 3000 (default)
+    - **Hot reloading**: Enabled
+    - **Proxy**: Not configured (CORS enabled on backend)
+  </Accordion>
+
+  <Accordion title="Backend Configuration">
+    The Express server uses the following configuration:
+    - **Port**: 5000 (configurable via `PORT` environment variable)
+    - **CORS**: Enabled for all origins in development
+    - **Environment**: Uses `process.env.PORT || 5000`
+  </Accordion>
+</AccordionGroup>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Running Locally" icon="play" href="/development/running-locally">
+    Learn how to run the application in development mode
+  </Card>
+  <Card title="Testing" icon="flask" href="/development/testing">
+    Understand the testing setup and how to run tests
+  </Card>
+</CardGroup>
